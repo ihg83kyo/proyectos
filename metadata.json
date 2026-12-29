@@ -1,0 +1,6 @@
+{
+  "name": "H-SERVIAUTOZ",
+  "description": "Gestión integral offline-first para taller automotriz: recepción, cotizador IA por voz, clientes, POS con impresión térmica/carta y cierre de caja.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

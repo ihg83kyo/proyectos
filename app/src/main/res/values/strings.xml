@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">H-SERVIAUTOZ</string>
+    <string name="default_workshop_name">H-SERVIAUTOZ</string>
+    <string name="cd_open_menu">Abrir menú lateral</string>
+    <string name="cd_edit_workshop_name">Cambiar nombre del taller</string>
+    <string name="cd_voice_dictation">Dictar por voz</string>
+    <string name="cd_api_key_config">Configurar API Key de Gemini</string>
+    <string name="cd_clear_search">Limpiar búsqueda</string>
+    <string name="cd_add_item">Agregar partida</string>
+    <string name="cd_delete_item">Eliminar</string>
+    <string name="cd_edit_item">Editar</string>
+    <string name="cd_print_ticket">Imprimir ticket 80mm</string>
+    <string name="cd_print_letter">Imprimir hoja carta</string>
+    <string name="cd_share_pdf">Compartir PDF</string>
+    <string name="cd_quote_order">Cotizar orden</string>
+    <string name="cd_remission_order">Remisionar orden</string>
+    <string name="cd_new_order_quick">Nueva orden rápida</string>
+    <string name="cd_reset_system">Reiniciar sistema en ceros</string>
+    <string name="cd_call_phone">Llamar o contactar</string>
+    <string name="cd_back">Regresar</string>
+    <string name="cd_lock_paid">Folio cobrado y bloqueado</string>
+</resources>
