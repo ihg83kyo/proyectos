@@ -19,4 +19,7 @@
     <string name="cd_call_phone">Llamar o contactar</string>
     <string name="cd_back">Regresar</string>
     <string name="cd_lock_paid">Folio cobrado y bloqueado</string>
+    <string name="cd_copy_device_code">Copiar código de equipo</string>
+    <string name="cd_share_device_code">Compartir código de equipo</string>
+    <string name="cd_license_status">Estado de licencia</string>
 </resources>

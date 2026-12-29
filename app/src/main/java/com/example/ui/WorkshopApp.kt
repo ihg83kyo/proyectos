@@ -24,10 +24,12 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.PointOfSale
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -78,9 +80,13 @@ import com.example.ui.components.ConfirmDangerDialog
 import com.example.ui.screens.AiQuoterScreen
 import com.example.ui.screens.CashCloseScreen
 import com.example.ui.screens.CustomersScreen
+import com.example.ui.screens.LicenseActivationDialog
+import com.example.ui.screens.LicenseLockScreen
 import com.example.ui.screens.PaidHistoryScreen
 import com.example.ui.screens.PosRemissionScreen
 import com.example.ui.screens.ServiceOrdersScreen
+import com.example.ui.screens.TrialStatusBanner
+import com.example.util.LicenseStatusType
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.PitAmber
 import com.example.ui.theme.PitCrimson
@@ -118,6 +124,7 @@ fun WorkshopApp(viewModel: WorkshopViewModel = viewModel()) {
     val remissionDraft by viewModel.remissionDraft.collectAsStateWithLifecycle()
     val effectiveQuoteFolio by viewModel.currentEffectiveQuoteFolio.collectAsStateWithLifecycle()
     val effectiveRemissionFolio by viewModel.currentEffectiveRemissionFolio.collectAsStateWithLifecycle()
+    val licenseState by viewModel.licenseState.collectAsStateWithLifecycle()
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -125,11 +132,37 @@ fun WorkshopApp(viewModel: WorkshopViewModel = viewModel()) {
 
     var showRenameDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
+    var showLicenseDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.snackbarEvents.collect { msg ->
             snackbarHostState.showSnackbar(msg)
         }
+    }
+
+    if (licenseState.status == LicenseStatusType.LOADING) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(PitWallNavy)
+        )
+        return
+    }
+
+    if (licenseState.isLocked) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = PitWallNavy,
+            snackbarHost = { SnackbarHost(snackbarHostState) }
+        ) { _ ->
+            LicenseLockScreen(
+                workshopName = settings.workshopName,
+                licenseState = licenseState,
+                onActivateKey = viewModel::activateLicense,
+                onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+            )
+        }
+        return
     }
 
     BackHandler(enabled = drawerState.isOpen || currentScreen != WorkshopScreen.ORDERS) {
@@ -253,6 +286,41 @@ fun WorkshopApp(viewModel: WorkshopViewModel = viewModel()) {
 
                 Spacer(modifier = Modifier.weight(1f))
                 HorizontalDivider(color = PitWallSlate)
+                NavigationDrawerItem(
+                    icon = {
+                        Icon(
+                            imageVector = if (licenseState.isActive) Icons.Rounded.VerifiedUser else Icons.Rounded.Key,
+                            contentDescription = stringResource(R.string.cd_license_status),
+                            tint = if (licenseState.isActive) PitEmerald else PitAmber
+                        )
+                    },
+                    label = {
+                        Column {
+                            Text(
+                                text = if (licenseState.isActive) "Licencia Activa" else "Activar Licencia",
+                                color = if (licenseState.isActive) PitEmerald else PitAmber,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp
+                            )
+                            if (licenseState.isTrial) {
+                                Text(
+                                    text = "Prueba: ${licenseState.remainingText}",
+                                    color = TextOnDarkMuted,
+                                    fontSize = 10.sp
+                                )
+                            }
+                        }
+                    },
+                    selected = false,
+                    onClick = {
+                        scope.launch { drawerState.close() }
+                        showLicenseDialog = true
+                    },
+                    colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = PitWallNavy),
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp, vertical = 2.dp)
+                        .testTag("drawer_license_button")
+                )
                 NavigationDrawerItem(
                     icon = {
                         Icon(
@@ -392,13 +460,18 @@ fun WorkshopApp(viewModel: WorkshopViewModel = viewModel()) {
                 }
             }
         ) { innerPadding ->
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(SurfaceCanvas)
                     .padding(innerPadding)
             ) {
-                when (currentScreen) {
+                TrialStatusBanner(
+                    licenseState = licenseState,
+                    onOpenActivation = { showLicenseDialog = true }
+                )
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    when (currentScreen) {
                     WorkshopScreen.ORDERS -> ServiceOrdersScreen(
                         nextOrderFolio = settings.currentOrderFolio,
                         draft = orderDraft,
@@ -466,6 +539,7 @@ fun WorkshopApp(viewModel: WorkshopViewModel = viewModel()) {
                     )
                 }
             }
+            }
         }
     }
 
@@ -506,13 +580,23 @@ fun WorkshopApp(viewModel: WorkshopViewModel = viewModel()) {
     if (showResetDialog) {
         ConfirmDangerDialog(
             title = "Reiniciar Sistema en Ceros",
-            message = "Se eliminarán TODAS las órdenes, clientes, cotizaciones, remisiones cobradas y movimientos de caja, y los folios volverán a REM-001, COT-001 y ORD-101. El nombre del taller y tu API Key de Gemini se conservarán.",
+            message = "Se eliminarán TODAS las órdenes, clientes, cotizaciones, remisiones cobradas y movimientos de caja, y los folios volverán a REM-001, COT-001 y ORD-101. El nombre del taller, tu API Key de Gemini y el estado de tu licencia se conservarán.",
             confirmText = "Sí, Reiniciar Todo",
             onDismiss = { showResetDialog = false },
             onConfirm = {
                 viewModel.resetSystemToZero()
                 showResetDialog = false
             }
+        )
+    }
+
+    if (showLicenseDialog) {
+        LicenseActivationDialog(
+            workshopName = settings.workshopName,
+            licenseState = licenseState,
+            onDismiss = { showLicenseDialog = false },
+            onActivateKey = viewModel::activateLicense,
+            onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
         )
     }
 }

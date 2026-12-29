@@ -20,7 +20,11 @@ import com.example.data.WorkshopRepository
 import com.example.data.WorkshopSettings
 import com.example.data.calculateBreakdown
 import com.example.service.GeminiQuoteService
+import com.example.util.LicenseManager
+import com.example.util.LicenseState
+import com.example.util.LicenseStatusType
 import com.example.util.todayIsoDate
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -139,6 +143,77 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = WorkshopSettings()
     )
+
+    private val _clockTick = MutableStateFlow(System.currentTimeMillis())
+
+    val licenseState: StateFlow<LicenseState> = combine(
+        settings,
+        _clockTick
+    ) { prefs, now ->
+        if (!prefs.loadedFromDisk) {
+            return@combine LicenseState(status = LicenseStatusType.LOADING)
+        }
+        val deviceCode = LicenseManager.computeDeviceCode(
+            context = getApplication(),
+            fallbackId = prefs.fallbackDeviceId
+        )
+        if (prefs.licenseKey.isNotBlank() && LicenseManager.verifyKey(deviceCode, prefs.licenseKey)) {
+            LicenseState(
+                status = LicenseStatusType.ACTIVE,
+                deviceCode = deviceCode,
+                remainingMillis = 0L,
+                savedKey = LicenseManager.formatKeyDisplay(prefs.licenseKey)
+            )
+        } else {
+            val effectiveStart = if (prefs.trialStartMillis > 0L) prefs.trialStartMillis else now
+            val effectiveNow = maxOf(now, prefs.lastSeenMillis)
+            val elapsed = (effectiveNow - effectiveStart).coerceAtLeast(0L)
+            val remaining = (LicenseManager.TRIAL_DURATION_MILLIS - elapsed).coerceAtLeast(0L)
+            LicenseState(
+                status = if (remaining > 0L) LicenseStatusType.TRIAL else LicenseStatusType.EXPIRED,
+                deviceCode = deviceCode,
+                remainingMillis = remaining,
+                savedKey = ""
+            )
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = LicenseState(status = LicenseStatusType.LOADING)
+    )
+
+    init {
+        viewModelScope.launch {
+            settingsStore.ensureTrialInitialized(System.currentTimeMillis())
+        }
+        viewModelScope.launch {
+            while (true) {
+                delay(60_000L)
+                val now = System.currentTimeMillis()
+                _clockTick.value = now
+                settingsStore.ensureTrialInitialized(now)
+            }
+        }
+    }
+
+    fun activateLicense(enteredKey: String): Boolean {
+        val deviceCode = licenseState.value.deviceCode.ifBlank {
+            LicenseManager.computeDeviceCode(
+                context = getApplication(),
+                fallbackId = settings.value.fallbackDeviceId
+            )
+        }
+        if (!LicenseManager.verifyKey(deviceCode, enteredKey)) {
+            return false
+        }
+        val formatted = LicenseManager.formatKeyDisplay(enteredKey)
+        viewModelScope.launch {
+            settingsStore.setLicenseKey(formatted)
+            _clockTick.value = System.currentTimeMillis()
+            toast("Licencia activada permanentemente. ¡Gracias!")
+        }
+        return true
+    }
 
     val orders: StateFlow<List<ServiceOrderEntity>> = repository.orders.stateIn(
         scope = viewModelScope,
